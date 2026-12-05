@@ -1,7 +1,6 @@
 import { randomUUID } from "crypto";
-import fs from "fs";
-import path from "path";
 import { formatMoney } from "@/lib/format";
+import { loadLedgerText, saveLedgerText } from "./persist";
 import { computeBalances, openCents, simplifyBalances } from "./ledger";
 import { seedTrips } from "./seed";
 import {
@@ -15,8 +14,6 @@ import {
   type TripView,
 } from "./types";
 
-const file = path.join(process.cwd(), "data", "ledger.json");
-
 type Db = { trips: Trip[] };
 
 export class LedgerError extends Error {
@@ -28,14 +25,21 @@ export class LedgerError extends Error {
   }
 }
 
-function read(): Db {
-  if (!fs.existsSync(file)) {
+async function read(): Promise<Db> {
+  let raw: string | null;
+  try {
+    raw = await loadLedgerText();
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "The ledger could not be opened.";
+    throw new LedgerError(500, message);
+  }
+  if (raw === null) {
     const db = { trips: seedTrips() };
-    write(db);
+    await write(db);
     return db;
   }
 
-  const parsed = JSON.parse(fs.readFileSync(file, "utf8")) as Db;
+  const parsed = JSON.parse(raw) as Db;
   if (!parsed || !Array.isArray(parsed.trips)) {
     throw new LedgerError(500, "The ledger file is unreadable.");
   }
@@ -69,11 +73,14 @@ function pushSettlement(trip: Trip, settlement: Settlement) {
   });
 }
 
-function write(db: Db) {
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  const tmp = `${file}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(db, null, 2));
-  fs.renameSync(tmp, file);
+async function write(db: Db) {
+  try {
+    await saveLedgerText(JSON.stringify(db, null, 2));
+  } catch (error) {
+    if (error instanceof LedgerError) throw error;
+    const message = error instanceof Error ? error.message : "The ledger could not be saved.";
+    throw new LedgerError(500, message);
+  }
 }
 
 function toView(trip: Trip): TripView {
@@ -148,24 +155,24 @@ function requireMember(trip: Trip, memberIdValue: unknown, label: string): strin
   return memberIdValue;
 }
 
-export function listTrips(): LedgerSnapshot {
-  return snapshot(read());
+export async function listTrips(): Promise<LedgerSnapshot> {
+  return snapshot(await read());
 }
 
-export function resetTrips(): LedgerSnapshot {
+export async function resetTrips(): Promise<LedgerSnapshot> {
   const db = { trips: seedTrips() };
-  write(db);
+  await write(db);
   return snapshot(db, db.trips[0]?.id);
 }
 
-export function createTrip(input: {
+export async function createTrip(input: {
   name: unknown;
   destination: unknown;
   startDate: unknown;
   endDate: unknown;
   yourName: unknown;
   friends: unknown;
-}): LedgerSnapshot {
+}): Promise<LedgerSnapshot> {
   const name = assertText(input.name, "A trip name", 80);
   const destination = assertText(input.destination, "A destination", 80);
   const startDate = assertDate(input.startDate, "The start date");
@@ -203,25 +210,25 @@ export function createTrip(input: {
     checkouts: [],
   };
 
-  const db = read();
+  const db = await read();
   db.trips.unshift(trip);
-  write(db);
+  await write(db);
   return snapshot(db, trip.id);
 }
 
-export function addMember(tripId: string, name: unknown): LedgerSnapshot {
-  const db = read();
+export async function addMember(tripId: string, name: unknown): Promise<LedgerSnapshot> {
+  const db = await read();
   const trip = requireTrip(db, tripId);
   const person = assertText(name, "A name", 40);
   if (trip.members.some((member) => member.name.toLowerCase() === person.toLowerCase())) {
     throw new LedgerError(400, `${person} is already on this trip.`);
   }
   trip.members.push({ id: memberId(person), name: person });
-  write(db);
+  await write(db);
   return snapshot(db, trip.id);
 }
 
-export function addExpense(
+export async function addExpense(
   tripId: string,
   input: {
     title: unknown;
@@ -232,8 +239,8 @@ export function addExpense(
     date: unknown;
     note: unknown;
   },
-): LedgerSnapshot {
-  const db = read();
+): Promise<LedgerSnapshot> {
+  const db = await read();
   const trip = requireTrip(db, tripId);
   const title = assertText(input.title, "A title", 80);
   const amountCents = assertCents(input.amountCents);
@@ -266,25 +273,25 @@ export function addExpense(
     date,
     note,
   });
-  write(db);
+  await write(db);
   return snapshot(db, trip.id);
 }
 
-export function removeExpense(tripId: string, expenseId: string): LedgerSnapshot {
-  const db = read();
+export async function removeExpense(tripId: string, expenseId: string): Promise<LedgerSnapshot> {
+  const db = await read();
   const trip = requireTrip(db, tripId);
   const before = trip.expenses.length;
   trip.expenses = trip.expenses.filter((expense) => expense.id !== expenseId);
   if (trip.expenses.length === before) throw new LedgerError(404, "Expense not found.");
-  write(db);
+  await write(db);
   return snapshot(db, trip.id);
 }
 
-export function addSettlement(
+export async function addSettlement(
   tripId: string,
   input: { from: unknown; to: unknown; amountCents: unknown; note: unknown },
-): LedgerSnapshot {
-  const db = read();
+): Promise<LedgerSnapshot> {
+  const db = await read();
   const trip = requireTrip(db, tripId);
   const from = requireMember(trip, input.from, "Who paid");
   const to = requireMember(trip, input.to, "Who received it");
@@ -303,12 +310,12 @@ export function addSettlement(
     date: today(),
     note,
   });
-  write(db);
+  await write(db);
   return snapshot(db, trip.id);
 }
 
-export function quoteShare(tripId: string, from: unknown, to: unknown) {
-  const db = read();
+export async function quoteShare(tripId: string, from: unknown, to: unknown) {
+  const db = await read();
   const trip = requireTrip(db, tripId);
   const fromId = requireMember(trip, from, "Who is paying");
   const toId = requireMember(trip, to, "Who is paid");
@@ -327,13 +334,13 @@ export function quoteShare(tripId: string, from: unknown, to: unknown) {
   };
 }
 
-export function reusableCheckout(
+export async function reusableCheckout(
   tripId: string,
   from: string,
   to: string,
   amountCents: number,
-): CardCheckout | null {
-  const db = read();
+): Promise<CardCheckout | null> {
+  const db = await read();
   const trip = requireTrip(db, tripId);
   const matches = trip.checkouts.filter(
     (item) =>
@@ -342,21 +349,21 @@ export function reusableCheckout(
   return matches.at(-1) ?? null;
 }
 
-export function saveCheckout(tripId: string, checkout: CardCheckout) {
-  const db = read();
+export async function saveCheckout(tripId: string, checkout: CardCheckout) {
+  const db = await read();
   const trip = requireTrip(db, tripId);
   trip.checkouts.push(checkout);
-  write(db);
+  await write(db);
 }
 
-export function applyPaidCheckout(input: {
+export async function applyPaidCheckout(input: {
   tripId: string;
   fromId: string;
   toId: string;
   amountCents: number;
   sessionId: string;
-}): "applied" | "duplicate" {
-  const db = read();
+}): Promise<"applied" | "duplicate"> {
+  const db = await read();
   const trip = db.trips.find((item) => item.id === input.tripId);
   if (!trip) throw new LedgerError(404, "Trip not found.");
   ensureTrip(trip);
@@ -381,40 +388,40 @@ export function applyPaidCheckout(input: {
     note: "Card",
     stripeSessionId: input.sessionId,
   });
-  write(db);
+  await write(db);
   return "applied";
 }
 
-export function markCheckoutFailed(sessionId: string) {
-  const db = read();
+export async function markCheckoutFailed(sessionId: string) {
+  const db = await read();
   for (const trip of db.trips) {
     ensureTrip(trip);
     const hold = trip.checkouts.find((item) => item.sessionId === sessionId);
     if (!hold || hold.status === "paid") continue;
     hold.status = "failed";
-    write(db);
+    await write(db);
     return;
   }
 }
 
-export function markNoticesSeen(tripId: string, memberId: unknown): LedgerSnapshot {
-  const db = read();
+export async function markNoticesSeen(tripId: string, memberId: unknown): Promise<LedgerSnapshot> {
+  const db = await read();
   const trip = requireTrip(db, tripId);
   const viewer = requireMember(trip, memberId, "Who is looking");
   for (const notice of trip.notices) {
     if (!notice.seenBy.includes(viewer)) notice.seenBy.push(viewer);
   }
-  write(db);
+  await write(db);
   return snapshot(db, trip.id);
 }
 
-export function removeSettlement(tripId: string, settlementId: string): LedgerSnapshot {
-  const db = read();
+export async function removeSettlement(tripId: string, settlementId: string): Promise<LedgerSnapshot> {
+  const db = await read();
   const trip = requireTrip(db, tripId);
   const before = trip.settlements.length;
   trip.settlements = trip.settlements.filter((settlement) => settlement.id !== settlementId);
   if (trip.settlements.length === before) throw new LedgerError(404, "Payment not found.");
   trip.notices = trip.notices.filter((notice) => notice.settlementId !== settlementId);
-  write(db);
+  await write(db);
   return snapshot(db, trip.id);
 }

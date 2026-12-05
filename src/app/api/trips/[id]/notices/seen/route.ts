@@ -7,7 +7,7 @@ export async function POST(
   try {
     const { id } = await params;
     const body = (await request.json()) as { memberId?: unknown };
-    return Response.json(markNoticesSeen(id, body.memberId));
+    return Response.json(await markNoticesSeen(id, body.memberId));
   } catch (error) {
     if (error instanceof LedgerError) {
       return Response.json({ error: error.message }, { status: error.status });

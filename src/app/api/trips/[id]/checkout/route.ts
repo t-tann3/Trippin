@@ -2,6 +2,15 @@ import Stripe from "stripe";
 import { startShareCheckout } from "@/server/checkout";
 import { LedgerError } from "@/server/store";
 
+function requestOrigin(request: Request) {
+  const configured = process.env.APP_URL?.replace(/\/$/, "");
+  if (configured) return configured;
+  const host = request.headers.get("x-forwarded-host")?.split(",")[0]?.trim();
+  const proto = request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim() || "https";
+  if (host) return `${proto}://${host}`;
+  return new URL(request.url).origin;
+}
+
 export async function POST(
   request: Request,
   { params }: { params: Promise<{ id: string }> },
@@ -9,7 +18,7 @@ export async function POST(
   try {
     const { id } = await params;
     const body = (await request.json()) as { from?: unknown; to?: unknown };
-    const origin = new URL(request.url).origin;
+    const origin = requestOrigin(request);
     return Response.json(
       await startShareCheckout({ tripId: id, from: body.from, to: body.to, origin }),
     );

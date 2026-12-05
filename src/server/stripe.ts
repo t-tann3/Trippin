@@ -19,6 +19,13 @@ export function stripeClient(): Stripe {
   return stripe;
 }
 
+export function stripeConnection(): { checkout: boolean; webhook: boolean } {
+  return {
+    checkout: Boolean(process.env.STRIPE_SECRET_KEY),
+    webhook: Boolean(process.env.STRIPE_WEBHOOK_SECRET),
+  };
+}
+
 export function webhookSecret(): string {
   const secret = process.env.STRIPE_WEBHOOK_SECRET;
   if (!secret) {

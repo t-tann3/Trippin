@@ -16,7 +16,7 @@ export async function POST(
       note?: unknown;
     };
     return Response.json(
-      addExpense(id, {
+      await addExpense(id, {
         title: body.title,
         amountCents: body.amountCents,
         paidBy: body.paidBy,

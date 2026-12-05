@@ -13,7 +13,7 @@ export async function POST(
       note?: unknown;
     };
     return Response.json(
-      addSettlement(id, {
+      await addSettlement(id, {
         from: body.from,
         to: body.to,
         amountCents: body.amountCents,

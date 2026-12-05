@@ -23,9 +23,9 @@ export async function startShareCheckout(input: {
   to: unknown;
   origin: string;
 }): Promise<{ url: string }> {
-  const share = quoteShare(input.tripId, input.from, input.to);
+  const share = await quoteShare(input.tripId, input.from, input.to);
   const stripe = stripeClient();
-  const existing = reusableCheckout(input.tripId, share.fromId, share.toId, share.amountCents);
+  const existing = await reusableCheckout(input.tripId, share.fromId, share.toId, share.amountCents);
   if (existing) {
     const session = await stripe.checkout.sessions.retrieve(existing.sessionId);
     if (session.status === "open" && session.url) return { url: session.url };
@@ -64,7 +64,7 @@ export async function startShareCheckout(input: {
   });
 
   if (!session.url) throw new LedgerError(502, "Stripe did not return a checkout link.");
-  saveCheckout(input.tripId, {
+  await saveCheckout(input.tripId, {
     sessionId: session.id,
     from: share.fromId,
     to: share.toId,
@@ -74,7 +74,7 @@ export async function startShareCheckout(input: {
   return { url: session.url };
 }
 
-export function fulfillCheckoutSession(session: Stripe.Checkout.Session) {
+export async function fulfillCheckoutSession(session: Stripe.Checkout.Session) {
   if (session.payment_status === "unpaid") return;
   const metadata = session.metadata ?? {};
   const tripId = metadata.tripId;
@@ -83,7 +83,7 @@ export function fulfillCheckoutSession(session: Stripe.Checkout.Session) {
   if (!tripId || !fromId || !toId) return;
   if (session.currency && session.currency !== "usd") return;
   if (session.amount_total == null || session.amount_total <= 0) return;
-  applyPaidCheckout({
+  await applyPaidCheckout({
     tripId,
     fromId,
     toId,
@@ -92,6 +92,6 @@ export function fulfillCheckoutSession(session: Stripe.Checkout.Session) {
   });
 }
 
-export function failCheckoutSession(session: Stripe.Checkout.Session) {
-  markCheckoutFailed(session.id);
+export async function failCheckoutSession(session: Stripe.Checkout.Session) {
+  await markCheckoutFailed(session.id);
 }

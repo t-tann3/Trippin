@@ -25,9 +25,9 @@ export async function POST(request: Request) {
       event.type === "checkout.session.completed" ||
       event.type === "checkout.session.async_payment_succeeded"
     ) {
-      fulfillCheckoutSession(event.data.object);
+      await fulfillCheckoutSession(event.data.object);
     } else if (event.type === "checkout.session.async_payment_failed") {
-      failCheckoutSession(event.data.object);
+      await failCheckoutSession(event.data.object);
     }
   } catch (error) {
     if (error instanceof LedgerError && error.status === 404) {

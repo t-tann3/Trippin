@@ -6,7 +6,7 @@ export async function DELETE(
 ) {
   try {
     const { id, settlementId } = await params;
-    return Response.json(removeSettlement(id, settlementId));
+    return Response.json(await removeSettlement(id, settlementId));
   } catch (error) {
     if (error instanceof LedgerError) {
       return Response.json({ error: error.message }, { status: error.status });

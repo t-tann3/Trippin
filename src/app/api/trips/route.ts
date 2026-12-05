@@ -3,7 +3,7 @@ import { LedgerError, createTrip, listTrips } from "@/server/store";
 
 export async function GET() {
   await connection();
-  return Response.json(listTrips());
+  return Response.json(await listTrips());
 }
 
 export async function POST(request: Request) {
@@ -17,7 +17,7 @@ export async function POST(request: Request) {
       friends?: unknown;
     };
     return Response.json(
-      createTrip({
+      await createTrip({
         name: body.name,
         destination: body.destination,
         startDate: body.startDate,

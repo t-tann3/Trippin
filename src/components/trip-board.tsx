@@ -8,6 +8,7 @@ import {
   formatDay,
   formatMoney,
   formatRange,
+  todayISO,
   initials,
   memberColor,
   parseDollars,
@@ -60,7 +61,10 @@ export function TripBoard() {
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [stripe, setStripe] = useState<{ checkout: boolean; webhook: boolean } | null>(null);
   const [friendName, setFriendName] = useState("");
+  const [billAmount, setBillAmount] = useState("");
+  const [billPayer, setBillPayer] = useState("");
   const [viewerByTrip, setViewerByTrip] = useState<Record<string, string>>({});
   const seenRequest = useRef<string | null>(null);
 
@@ -68,7 +72,14 @@ export function TripBoard() {
     setLoading(true);
     setLoadError(null);
     try {
-      const data = await api<LedgerSnapshot>("/api/trips");
+      const [data, connectionStatus] = await Promise.all([
+        api<LedgerSnapshot>("/api/trips"),
+        api<{ checkout: boolean; webhook: boolean }>("/api/stripe").catch(() => ({
+          checkout: false,
+          webhook: false,
+        })),
+      ]);
+      setStripe(connectionStatus);
       setTrips(data.trips);
       setSelectedId(
         (current) => current && data.trips.some((view) => view.trip.id === current)
@@ -229,6 +240,36 @@ export function TripBoard() {
     );
   }
 
+  async function onSetBill(event: FormEvent) {
+    event.preventDefault();
+    if (!selected) return;
+    const amountCents = parseDollars(billAmount);
+    if (amountCents === null) {
+      setActionError("Enter an amount like 1200.00.");
+      return;
+    }
+    const payerOnTrip = selected.trip.members.some((member) => member.id === billPayer);
+    const paidBy = payerOnTrip ? billPayer : viewerId || selected.trip.members[0]?.id;
+    if (!paidBy) return;
+    await mutate(
+      `/api/trips/${selected.trip.id}/expenses`,
+      {
+        method: "POST",
+        body: JSON.stringify({
+          title: `${selected.trip.destination} trip`,
+          amountCents,
+          paidBy,
+          splitAmong: selected.trip.members.map((member) => member.id),
+          category: "stay",
+          date: todayISO(),
+          note: "One bill for the trip",
+        }),
+      },
+      "The bill is set.",
+    );
+    setBillAmount("");
+  }
+
   async function onCreateTrip(draft: TripDraft) {
     await mutate(
       "/api/trips",
@@ -337,16 +378,18 @@ export function TripBoard() {
                 );
               })}
             </ul>
-            <div className="sidebar-foot">
-              <button
-                className="btn-text"
-                type="button"
-                disabled={busy}
-                onClick={() => void mutate("/api/reset", { method: "POST" }, "Sample trips restored.")}
-              >
-                Restore sample trips
-              </button>
-            </div>
+            {process.env.NODE_ENV === "production" ? null : (
+              <div className="sidebar-foot">
+                <button
+                  className="btn-text"
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void mutate("/api/reset", { method: "POST" }, "Sample trips restored.")}
+                >
+                  Restore sample trips
+                </button>
+              </div>
+            )}
           </aside>
 
           {selected ? (
@@ -359,6 +402,9 @@ export function TripBoard() {
                     {tripStatus(selected.trip.startDate, selected.trip.endDate)}
                   </span>
                   <span className="ticket">TRP {selected.trip.id.slice(0, 8).toUpperCase()}</span>
+                  {stripe?.checkout && stripe.webhook ? (
+                    <span className="status">Stripe connected</span>
+                  ) : null}
                 </div>
                 <h1 className="destination">{selected.trip.destination}</h1>
                 <p className="hero-sub">{selected.trip.name}</p>
@@ -417,6 +463,40 @@ export function TripBoard() {
                   </button>
                 </div>
               </header>
+
+              {selected.totalCents === 0 ? (
+                <form className="bill-form" onSubmit={(event) => void onSetBill(event)}>
+                  <label className="viewer-field">
+                    Amount
+                    <input
+                      value={billAmount}
+                      onChange={(event) => setBillAmount(event.target.value)}
+                      inputMode="decimal"
+                      placeholder="1200.00"
+                    />
+                  </label>
+                  <label className="viewer-field">
+                    Who covered it
+                    <select
+                      value={
+                        selected.trip.members.some((member) => member.id === billPayer)
+                          ? billPayer
+                          : viewerId || selected.trip.members[0]?.id || ""
+                      }
+                      onChange={(event) => setBillPayer(event.target.value)}
+                    >
+                      {selected.trip.members.map((member) => (
+                        <option key={member.id} value={member.id}>
+                          {member.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <button className="btn btn-primary" type="submit" disabled={busy || selected.trip.members.length === 0}>
+                    Set the bill
+                  </button>
+                </form>
+              ) : null}
 
               <section className="stats" aria-label="Trip summary">
                 <article className="stat">
@@ -547,8 +627,11 @@ export function TripBoard() {
                   ) : null}
 
                   <p className="footnote">
-                    Pay sends that person to Stripe Checkout for their share. The open balance drops when Stripe
-                    confirms the payment. Record a payment is for cash or another app, and it does not charge a card.
+                    {stripe?.checkout && stripe.webhook
+                      ? "Stripe is connected. Pay charges this share on a card, and the open balance drops when Stripe confirms it. Record a payment is for cash and does not charge a card."
+                      : stripe?.checkout
+                        ? "Stripe can open Checkout, but the trip will not update until the webhook is connected."
+                        : "Stripe is not connected yet. Pay cannot charge a card."}
                   </p>
                 </section>
               </div>
