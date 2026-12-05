@@ -6,6 +6,20 @@ export type Member = {
   id: string;
   name: string;
   isYou?: boolean;
+  userId?: string;
+};
+
+export type Account = {
+  id: string;
+  name: string;
+  email: string;
+  passwordHash: string;
+};
+
+export type PublicAccount = {
+  id: string;
+  name: string;
+  email: string;
 };
 
 export type Expense = {
@@ -54,6 +68,7 @@ export type Trip = {
   destination: string;
   startDate: string;
   endDate: string;
+  joinCode: string;
   members: Member[];
   expenses: Expense[];
   settlements: Settlement[];

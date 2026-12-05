@@ -1,3 +1,4 @@
+import { requireAccount } from "@/server/session";
 import { LedgerError, removeSettlement } from "@/server/store";
 
 export async function DELETE(
@@ -6,7 +7,8 @@ export async function DELETE(
 ) {
   try {
     const { id, settlementId } = await params;
-    return Response.json(await removeSettlement(id, settlementId));
+    const account = await requireAccount(_request);
+    return Response.json(await removeSettlement(id, settlementId, account.id));
   } catch (error) {
     if (error instanceof LedgerError) {
       return Response.json({ error: error.message }, { status: error.status });

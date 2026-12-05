@@ -704,6 +704,56 @@ legend {
   }
 }
 
+.account-bar {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  color: var(--muted);
+}
+
+.auth-card {
+  width: min(440px, 100%);
+  margin: 12px auto 0;
+  padding: 28px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 28px;
+  box-shadow: var(--shadow);
+}
+
+.auth-card h1 {
+  margin: 0;
+  font-family: var(--font-display), Georgia, serif;
+  font-size: 2.2rem;
+  font-weight: 560;
+  letter-spacing: -0.04em;
+}
+
+.join-form {
+  display: flex;
+  gap: 8px;
+  margin: 0 0 16px;
+}
+
+.join-form input {
+  flex: 1;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--card);
+}
+
+.join-code {
+  margin: 8px 0 0;
+  color: var(--muted);
+}
+
+.join-code strong {
+  color: var(--ink);
+  letter-spacing: 0.08em;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .notice {
     transition: none;

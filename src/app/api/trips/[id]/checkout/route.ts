@@ -1,5 +1,6 @@
 import Stripe from "stripe";
 import { startShareCheckout } from "@/server/checkout";
+import { requireAccount } from "@/server/session";
 import { LedgerError } from "@/server/store";
 
 function requestOrigin(request: Request) {
@@ -17,10 +18,17 @@ export async function POST(
 ) {
   try {
     const { id } = await params;
+    const account = await requireAccount(request);
     const body = (await request.json()) as { from?: unknown; to?: unknown };
     const origin = requestOrigin(request);
     return Response.json(
-      await startShareCheckout({ tripId: id, from: body.from, to: body.to, origin }),
+      await startShareCheckout({
+        tripId: id,
+        from: body.from,
+        to: body.to,
+        origin,
+        userId: account.id,
+      }),
     );
   } catch (error) {
     if (error instanceof LedgerError) {

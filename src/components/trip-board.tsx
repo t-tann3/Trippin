@@ -27,8 +27,8 @@ function nameOf(trip: Trip, memberId: string) {
   return trip.members.find((member) => member.id === memberId)?.name ?? "Someone";
 }
 
-function yourNet(view: TripView) {
-  const you = view.trip.members.find((member) => member.isYou);
+function yourNet(view: TripView, userId: string) {
+  const you = view.trip.members.find((member) => member.userId === userId);
   if (!you) return null;
   return view.balances.find((balance) => balance.memberId === you.id)?.netCents ?? 0;
 }
@@ -52,7 +52,13 @@ function balanceHeadline(cents: number | null) {
 //   return `split with ${expense.splitAmong.map((id) => nameOf(trip, id)).join(", ")}`;
 // }
 
-export function TripBoard() {
+export function TripBoard({
+  account,
+  onSignedOut,
+}: {
+  account: { id: string; name: string; email: string };
+  onSignedOut: () => void;
+}) {
   const [trips, setTrips] = useState<TripView[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -65,7 +71,7 @@ export function TripBoard() {
   const [friendName, setFriendName] = useState("");
   const [billAmount, setBillAmount] = useState("");
   const [billPayer, setBillPayer] = useState("");
-  const [viewerByTrip, setViewerByTrip] = useState<Record<string, string>>({});
+  const [joinCode, setJoinCode] = useState("");
   const seenRequest = useRef<string | null>(null);
 
   const load = useCallback(async () => {
@@ -87,11 +93,16 @@ export function TripBoard() {
           : (data.trips[0]?.trip.id ?? null),
       );
     } catch (error) {
-      setLoadError(error instanceof Error ? error.message : "Could not open the ledger.");
+      const message = error instanceof Error ? error.message : "Could not open the ledger.";
+      if (message.includes("log in")) {
+        onSignedOut();
+        return;
+      }
+      setLoadError(message);
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [onSignedOut]);
 
   useEffect(() => {
     const timeout = window.setTimeout(() => {
@@ -230,14 +241,23 @@ export function TripBoard() {
   }
 
   async function onSettle(draft: SettleDraft) {
+    if (!selected) return;
+    const you = selected.trip.members.find((member) => member.userId === account.id);
+    if (!you) {
+      setActionError("You are not on this trip.");
+      return;
+    }
     const amountCents = parseDollars(draft.amount);
     if (amountCents === null) {
       setActionError("Enter an amount like 24.50.");
       return;
     }
-    await onRecord(
-      { from: draft.from, to: draft.to, amountCents, note: draft.note.trim() || undefined },
-    );
+    await onRecord({
+      from: you.id,
+      to: draft.to,
+      amountCents,
+      note: draft.note.trim() || undefined,
+    });
   }
 
   async function onSetBill(event: FormEvent) {
@@ -248,8 +268,9 @@ export function TripBoard() {
       setActionError("Enter an amount like 1200.00.");
       return;
     }
+    const you = selected.trip.members.find((member) => member.userId === account.id);
     const payerOnTrip = selected.trip.members.some((member) => member.id === billPayer);
-    const paidBy = payerOnTrip ? billPayer : viewerId || selected.trip.members[0]?.id;
+    const paidBy = payerOnTrip ? billPayer : you?.id || selected.trip.members[0]?.id;
     if (!paidBy) return;
     await mutate(
       `/api/trips/${selected.trip.id}/expenses`,
@@ -278,6 +299,22 @@ export function TripBoard() {
     );
   }
 
+  async function onJoin(event: FormEvent) {
+    event.preventDefault();
+    if (!joinCode.trim()) return;
+    await mutate(
+      "/api/trips/join",
+      { method: "POST", body: JSON.stringify({ code: joinCode }) },
+      "You're on the trip.",
+    );
+    setJoinCode("");
+  }
+
+  async function onLogout() {
+    await api("/api/auth/logout", { method: "POST" }).catch(() => null);
+    onSignedOut();
+  }
+
   async function onAddFriend(event: FormEvent) {
     event.preventDefault();
     if (!selected || !friendName.trim()) return;
@@ -288,10 +325,7 @@ export function TripBoard() {
     );
   }
 
-  const youId = selected?.trip.members.find((member) => member.isYou)?.id;
-  const viewerId = selected
-    ? (viewerByTrip[selected.trip.id] ?? youId ?? selected.trip.members[0]?.id)
-    : undefined;
+  const viewerId = selected?.trip.members.find((member) => member.userId === account.id)?.id;
   const viewerNet =
     selected && viewerId
       ? (selected.balances.find((balance) => balance.memberId === viewerId)?.netCents ?? 0)
@@ -332,6 +366,12 @@ export function TripBoard() {
           <p className="brand-name">Trippin</p>
           <p className="brand-kicker">Trip costs, kept honest.</p>
         </div>
+        <div className="account-bar">
+          <span>{account.name}</span>
+          <button className="btn-text" type="button" onClick={() => void onLogout()}>
+            Log out
+          </button>
+        </div>
       </header>
 
       {loadError ? (
@@ -352,9 +392,24 @@ export function TripBoard() {
                 New trip
               </button>
             </div>
+            <form className="join-form" onSubmit={(event) => void onJoin(event)}>
+              <label className="sr-only" htmlFor="join-code">
+                Join code
+              </label>
+              <input
+                id="join-code"
+                value={joinCode}
+                onChange={(event) => setJoinCode(event.target.value)}
+                placeholder="Join code"
+                autoComplete="off"
+              />
+              <button className="btn btn-ghost btn-small" type="submit" disabled={busy}>
+                Join
+              </button>
+            </form>
             <ul className="trip-list">
               {trips.map((view) => {
-                const net = yourNet(view);
+                const net = yourNet(view, account.id);
                 return (
                   <li key={view.trip.id}>
                     <button
@@ -415,8 +470,7 @@ export function TripBoard() {
                         {initials(member.name)}
                       </span>
                       {member.name}
-                      {member.isYou ? <span className="you-tag">you</span> : null}
-                      {member.id === viewerId && !member.isYou ? <span className="you-tag">paying</span> : null}
+                      {member.userId === account.id ? <span className="you-tag">you</span> : null}
                     </span>
                   ))}
                   <form className="friend-form" onSubmit={(event) => void onAddFriend(event)}>
@@ -434,22 +488,10 @@ export function TripBoard() {
                     </button>
                   </form>
                 </div>
+                <p className="join-code">
+                  Join code <strong>{selected.trip.joinCode}</strong>
+                </p>
                 <div className="hero-actions">
-                  <label className="viewer-field">
-                    Paying as
-                    <select
-                      value={viewerId}
-                      onChange={(event) =>
-                        setViewerByTrip((current) => ({ ...current, [selected.trip.id]: event.target.value }))
-                      }
-                    >
-                      {selected.trip.members.map((member) => (
-                        <option key={member.id} value={member.id}>
-                          {member.name}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
                   {/* <button className="btn btn-primary" type="button" onClick={() => setPanel("expense")}>
                     Add expense
                   </button> */}
@@ -570,7 +612,7 @@ export function TripBoard() {
                       <li key={balance.memberId} className="balance">
                         <p className="balance-name">
                           {balance.name}
-                          {balance.memberId === youId ? <span className="you-tag"> you</span> : null}
+                          {balance.memberId === viewerId ? <span className="you-tag"> you</span> : null}
                         </p>
                         <p className={`balance-amount ${balanceClass(balance.netCents)}`}>
                           {balance.netCents === 0
@@ -639,7 +681,7 @@ export function TripBoard() {
           ) : (
             <main className="stage">
               <h1 className="destination">No trips yet</h1>
-              <p className="hero-sub">Start one and add the people who are going.</p>
+              <p className="hero-sub">Start a trip, or join one with a code from a friend.</p>
               <div className="hero-actions">
                 <button className="btn btn-primary" type="button" onClick={() => setPanel("trip")}>
                   New trip

@@ -20,7 +20,6 @@ export type TripDraft = {
   destination: string;
   startDate: string;
   endDate: string;
-  yourName: string;
   friends: string[];
 };
 
@@ -190,7 +189,7 @@ export function SettleSheet({
   onClose: () => void;
   onSubmit: (draft: SettleDraft) => void;
 }) {
-  const [from, setFrom] = useState(initialFrom);
+  const [from] = useState(initialFrom);
   const [to, setTo] = useState(initialTo);
   const [amount, setAmount] = useState(initialAmount);
   const [note, setNote] = useState("");
@@ -205,21 +204,15 @@ export function SettleSheet({
         }}
       >
         {error ? <p className="banner">{error}</p> : null}
-        <p className="muted">This updates the tally. Nobody is charged.</p>
-        <label className="field">
+        <p className="muted">This records cash you paid. Nobody is charged.</p>
+        <p className="field">
           Who paid
-          <select value={from} onChange={(event) => setFrom(event.target.value)}>
-            {trip.members.map((member) => (
-              <option key={member.id} value={member.id}>
-                {member.name}
-              </option>
-            ))}
-          </select>
-        </label>
+          <strong>{trip.members.find((member) => member.id === from)?.name ?? "You"}</strong>
+        </p>
         <label className="field">
           Who received it
           <select value={to} onChange={(event) => setTo(event.target.value)}>
-            {trip.members.map((member) => (
+            {trip.members.filter((member) => member.id !== from).map((member) => (
               <option key={member.id} value={member.id}>
                 {member.name}
               </option>
@@ -271,7 +264,6 @@ export function TripSheet({
   const [destination, setDestination] = useState("");
   const [startDate, setStartDate] = useState(start);
   const [endDate, setEndDate] = useState(addDaysISO(start, 3));
-  const [yourName, setYourName] = useState("Alex");
   const [friends, setFriends] = useState("");
 
   return (
@@ -285,7 +277,6 @@ export function TripSheet({
             destination,
             startDate,
             endDate,
-            yourName,
             friends: friends
               .split("\n")
               .map((friend) => friend.trim())
@@ -316,11 +307,7 @@ export function TripSheet({
           <input type="date" value={endDate} onChange={(event) => setEndDate(event.target.value)} required />
         </label>
         <label className="field">
-          Your name
-          <input value={yourName} onChange={(event) => setYourName(event.target.value)} required />
-        </label>
-        <label className="field">
-          Friends, one name per line
+          Friends not on Trippin yet, one name per line
           <textarea
             rows={4}
             value={friends}

@@ -1,9 +1,18 @@
 import { connection } from "next/server";
+import { requireAccount } from "@/server/session";
 import { LedgerError, createTrip, listTrips } from "@/server/store";
 
-export async function GET() {
+export async function GET(request: Request) {
   await connection();
-  return Response.json(await listTrips());
+  try {
+    const account = await requireAccount(request);
+    return Response.json(await listTrips(account.id));
+  } catch (error) {
+    if (error instanceof LedgerError) {
+      return Response.json({ error: error.message }, { status: error.status });
+    }
+    throw error;
+  }
 }
 
 export async function POST(request: Request) {
@@ -16,15 +25,19 @@ export async function POST(request: Request) {
       yourName?: unknown;
       friends?: unknown;
     };
+    const account = await requireAccount(request);
     return Response.json(
-      await createTrip({
-        name: body.name,
-        destination: body.destination,
-        startDate: body.startDate,
-        endDate: body.endDate,
-        yourName: body.yourName,
-        friends: body.friends,
-      }),
+      await createTrip(
+        {
+          name: body.name,
+          destination: body.destination,
+          startDate: body.startDate,
+          endDate: body.endDate,
+          yourName: body.yourName,
+          friends: body.friends,
+        },
+        account.id,
+      ),
     );
   } catch (error) {
     if (error instanceof LedgerError) {

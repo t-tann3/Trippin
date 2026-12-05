@@ -22,8 +22,9 @@ export async function startShareCheckout(input: {
   from: unknown;
   to: unknown;
   origin: string;
+  userId: string;
 }): Promise<{ url: string }> {
-  const share = await quoteShare(input.tripId, input.from, input.to);
+  const share = await quoteShare(input.tripId, input.from, input.to, input.userId);
   const stripe = stripeClient();
   const existing = await reusableCheckout(input.tripId, share.fromId, share.toId, share.amountCents);
   if (existing) {

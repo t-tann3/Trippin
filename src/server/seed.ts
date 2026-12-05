@@ -8,6 +8,7 @@ export function seedTrips(): Trip[] {
       destination: "Lisbon",
       startDate: "2026-10-08",
       endDate: "2026-10-12",
+      joinCode: "lisbon",
       members: [
         { id: "alex", name: "Alex", isYou: true },
         { id: "maya", name: "Maya" },
@@ -38,6 +39,7 @@ export function seedTrips(): Trip[] {
       destination: "Yosemite",
       startDate: "2027-06-04",
       endDate: "2027-06-07",
+      joinCode: "yosemite",
       members: [
         { id: "alex", name: "Alex", isYou: true },
         { id: "sam", name: "Sam" },
@@ -66,6 +68,7 @@ export function seedTrips(): Trip[] {
       destination: "Tokyo",
       startDate: "2027-04-02",
       endDate: "2027-04-14",
+      joinCode: "tokyo",
       members: [
         { id: "alex", name: "Alex", isYou: true },
         { id: "kenji", name: "Kenji" },

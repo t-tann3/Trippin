@@ -1,3 +1,4 @@
+import { requireAccount } from "@/server/session";
 import { LedgerError, addSettlement } from "@/server/store";
 
 export async function POST(
@@ -6,6 +7,7 @@ export async function POST(
 ) {
   try {
     const { id } = await params;
+    const account = await requireAccount(request);
     const body = (await request.json()) as {
       from?: unknown;
       to?: unknown;
@@ -18,7 +20,7 @@ export async function POST(
         to: body.to,
         amountCents: body.amountCents,
         note: body.note,
-      }),
+      }, account.id),
     );
   } catch (error) {
     if (error instanceof LedgerError) {
